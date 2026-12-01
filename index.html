@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GENEXT-PF-08 设计开发输出文件与模板导航</title>
+<style>
+  :root{
+    --bg:#f6f7f9; --panel:#ffffff; --ink:#1f2937; --muted:#6b7280;
+    --line:#e5e7eb; --brand:#1d4ed8; --brand-soft:#eef2ff;
+    --ok:#15803d; --ok-soft:#f0fdf4; --warn:#b45309; --warn-soft:#fffbeb;
+    --tag:#e0e7ff; --tag-ink:#3730a3;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{background:var(--bg);color:var(--ink);font-family:"Microsoft YaHei","PingFang SC",sans-serif;line-height:1.65;padding:0 0 60px;}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 20px;}
+
+  header{background:var(--panel);border-bottom:1px solid var(--line);padding:28px 0 22px;margin-bottom:24px;}
+  header h1{font-size:24px;font-weight:700;letter-spacing:.5px;}
+  header .sub{color:var(--muted);font-size:13px;margin-top:6px;}
+  .badges{margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;}
+  .badge{font-size:12px;padding:3px 10px;border-radius:999px;background:var(--brand-soft);color:var(--brand);border:1px solid #dbe3ff;}
+
+  h2{font-size:18px;margin:36px 0 14px;padding-left:10px;border-left:4px solid var(--brand);}
+  h3{font-size:15px;margin:18px 0 8px;}
+  p.note{color:var(--muted);font-size:13px;margin-bottom:12px;}
+
+  /* 阶段时间线 */
+  .timeline{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;}
+  .tstep{flex:1;min-width:120px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;text-align:center;}
+  .tstep .gate{font-size:12px;color:var(--brand);font-weight:700;}
+  .tstep .name{font-size:13px;margin-top:2px;}
+  .tstep .docs{font-size:11px;color:var(--muted);margin-top:4px;}
+
+  /* 阶段导航 */
+  .tabs{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0 0;}
+  .tab-btn{padding:8px 16px;border:1px solid var(--line);background:var(--panel);border-radius:8px;font-size:14px;cursor:pointer;color:var(--ink);}
+  .tab-btn.active{background:var(--brand);color:#fff;border-color:var(--brand);}
+
+  .stage{display:none;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:22px;margin-top:14px;}
+  .stage.active{display:block;}
+  .stage .goal{background:var(--brand-soft);border-radius:8px;padding:10px 14px;font-size:13.5px;margin-bottom:14px;}
+
+  table{width:100%;border-collapse:collapse;font-size:13px;background:var(--panel);}
+  th{background:#f0f3f8;text-align:left;padding:8px 10px;border:1px solid var(--line);font-weight:600;white-space:nowrap;}
+  td{padding:8px 10px;border:1px solid var(--line);vertical-align:top;}
+  tr:hover td{background:#fafbff;}
+  .code{font-family:Consolas,monospace;font-size:12px;background:var(--tag);color:var(--tag-ink);padding:1px 6px;border-radius:4px;white-space:nowrap;}
+  .pill{font-size:11px;padding:2px 8px;border-radius:999px;white-space:nowrap;}
+  .pill.t{background:var(--tag);color:var(--tag-ink);}      /* 有受控模板 */
+  .pill.d{background:#fef3c7;color:#92400e;}                /* 随产品适用 */
+  .pill.s{background:#e0f2fe;color:#075985;}                /* 软件/委托相关 */
+  .pill.r{background:var(--warn-soft);color:var(--warn);}   /* 风险文件 */
+
+  .role{color:var(--muted);font-size:12px;}
+
+  /* 模板结构 */
+  details{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:0;margin-bottom:10px;overflow:hidden;}
+  summary{cursor:pointer;padding:12px 16px;font-size:14px;font-weight:600;list-style:none;display:flex;align-items:center;gap:10px;}
+  summary::before{content:"▸";color:var(--brand);transition:transform .15s;}
+  details[open] summary::before{transform:rotate(90deg);}
+  details .body{padding:0 16px 16px;}
+  .chapters{margin-top:8px;}
+  .chapters li{list-style:none;padding:5px 0;border-bottom:1px dashed var(--line);font-size:13px;display:flex;gap:10px;}
+  .chapters li:last-child{border-bottom:none;}
+  .chapters .no{color:var(--brand);font-weight:600;min-width:64px;font-family:Consolas,monospace;font-size:12.5px;}
+
+  /* 红线 */
+  .redlines{background:var(--panel);border:1px solid var(--line);border-left:5px solid #dc2626;border-radius:10px;padding:16px 20px;font-size:13.5px;}
+  .redlines li{margin:6px 0 6px 18px;}
+
+  footer{margin-top:40px;color:var(--muted);font-size:12px;text-align:center;}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <h1>医疗器械设计开发 · 各阶段输出文件要求与模板导航</h1>
+    <div class="sub">依据 GENEXT-PF-08《设计和开发控制程序》V02 整理 · 覆盖 DR0–DR6 评审门 · R01–R17 受控记录</div>
+    <div class="badges">
+      <span class="badge">ISO 13485 / GB/T 42061</span>
+      <span class="badge">EU MDR</span>
+      <span class="badge">FDA QMSR</span>
+      <span class="badge">DHF / DMR / DHR</span>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+
+<!-- ══════════ 生命周期总览 ══════════ -->
+<h2>设计开发生命周期与评审门</h2>
+<div class="timeline">
+  <div class="tstep"><div class="gate">DR0</div><div class="name">商业计划与立项</div><div class="docs">R01 / R02</div></div>
+  <div class="tstep"><div class="gate">DR1</div><div class="name">策划与输入</div><div class="docs">R03–R07</div></div>
+  <div class="tstep"><div class="gate">DR2</div><div class="name">设计输出</div><div class="docs">R08 / R09 / R12 等</div></div>
+  <div class="tstep"><div class="gate">DR3</div><div class="name">设计验证</div><div class="docs">R13 / R14 等</div></div>
+  <div class="tstep"><div class="gate">DR4</div><div class="name">设计确认</div><div class="docs">R15</div></div>
+  <div class="tstep"><div class="gate">DR5</div><div class="name">设计转移</div><div class="docs">R10 / R11</div></div>
+  <div class="tstep"><div class="gate">DR6</div><div class="name">上市后退市</div><div class="docs">R17 变更贯穿全程</div></div>
+</div>
+<p class="note">每道评审门均使用《设计开发评审报告》（R16）形成会议评审记录：评审内容 → 存在问题及改进建议 → 评审结论 → 纠正措施跟踪验证，经研发负责人批准后方可进入下一阶段。</p>
+
+<!-- ══════════ R01–R17 受控记录总表 ══════════ -->
+<h2>受控记录一览（GENEXT-PF-08 R01–R17）</h2>
+<p class="note">「受控模板」= 有公司统一受控表单模板（含文件编号与版本页脚，编制/审核/批准栏留空待签）。</p>
+<table>
+  <thead><tr><th>编号</th><th>记录名称</th><th>所在阶段</th><th>编制部门</th><th>模板状态</th></tr></thead>
+  <tbody>
+    <tr><td><span class="code">R01</span></td><td>项目建议书</td><td>DR0 立项</td><td>研发部（营销部提供市场输入）</td><td><span class="pill t">受控模板</span></td></tr>
+    <tr><td><span class="code">R02</span></td><td>立项报告</td><td>DR0 立项</td><td>研发部</td><td><span class="pill t">受控模板</span></td></tr>
+    <tr><td><span class="code">R03</span></td><td>用户需求规范（URS）</td><td>DR1 策划与输入</td><td>研发部（需求来源：营销部）</td><td><span class="pill t">受控模板</span></td></tr>
+    <tr><td><span class="code">R04</span></td><td>项目管理计划</td><td>DR1 策划与输入</td><td>项目经理</td><td><span class="pill t">受控模板</span></td></tr>
+    <tr><td><span class="code">R05</span></td><td>注册临床路径及法规分析报告</td><td>DR1 策划与输入</td><td>注册部</td><td><span class="pill t">受控模板</span></td></tr>
+    <tr><td><span class="code">R06</span></td><td>产品需求规范（PRS）</td><td>DR1 策划与输入</td><td>研发部</td><td><span class="pill t">受控模板</span></td></tr>
+    <tr><td><span class="code">R07</span></td><td>主验证计划</td><td>DR1 策划与输入</td><td>质量部</td><td><span class="pill t">受控模板</span></td></tr>
+    <tr><td><span class="code">R08</span></td><td>产品验证方案</td><td>DR2 设计输出</td><td>质量部</td><td><span class="pill t">受控模板</span></td></tr>
+    <tr><td><span class="code">R09</span></td><td>产品验证报告</td><td>DR2 设计输出</td><td>质量部</td><td><span class="pill t">受控模板</span></td></tr>
+    <tr><td><span class="code">R10</span></td><td>试产申请报告</td><td>DR5 设计转移</td><td>项目经理</td><td><span class="pill t">受控模板</span></td></tr>
+    <tr><td><span class="code">R11</span></td><td>试产总结报告</td><td>DR5 设计转移</td><td>研发部（生产部配合）</td><td><span class="pill t">受控模板</span></td></tr>
+    <tr><td><span class="code">R12</span></td><td>关键元器件清单</td><td>DR2 设计输出（适用时）</td><td>研发部</td><td><span class="pill t">受控模板</span></td></tr>
+    <tr><td><span class="code">R13</span></td><td>产品设计验证方案</td><td>DR3 设计验证</td><td>质量部</td><td><span class="pill t">受控模板</span></td></tr>
+    <tr><td><span class="code">R14</span></td><td>产品设计验证报告</td><td>DR3 设计验证</td><td>质量部</td><td><span class="pill t">受控模板</span></td></tr>
+    <tr><td><span class="code">R15</span></td><td>设计开发确认报告</td><td>DR4 设计确认</td><td>项目经理（注册部支持）</td><td><span class="pill t">受控模板</span></td></tr>
+    <tr><td><span class="code">R16</span></td><td>设计开发评审报告</td><td>DR0–DR6 各评审门通用</td><td>项目经理</td><td><span class="pill t">受控模板</span></td></tr>
+    <tr><td><span class="code">R17</span></td><td>设计开发更改申请单</td><td>全生命周期（注册批文前项目组评审 / 之后质量部负责）</td><td>任一部门提出</td><td><span class="pill t">受控模板</span></td></tr>
+  </tbody>
+</table>
+
+<!-- ══════════ 各阶段详情 ══════════ -->
+<h2>各阶段文件要求明细</h2>
+<div class="tabs">
+  <button class="tab-btn active" data-stage="s0">DR0 立项</button>
+  <button class="tab-btn" data-stage="s1">DR1 策划与输入</button>
+  <button class="tab-btn" data-stage="s2">DR2 设计输出</button>
+  <button class="tab-btn" data-stage="s3">DR3 设计验证</button>
+  <button class="tab-btn" data-stage="s4">DR4 设计确认</button>
+  <button class="tab-btn" data-stage="s5">DR5 设计转移</button>
+  <button class="tab-btn" data-stage="s6">更改控制</button>
+</div>
+
+<!-- DR0 -->
+<section class="stage active" id="s0">
+  <div class="goal"><b>阶段目标：</b>市场可行性与立项决策。营销部反馈客户需求与市场调研，研发部填写《项目建议书》，经部门负责人审核后交总经理批准；随后输出《立项报告》并组织立项评审，由总经理决定是否批准立项。</div>
+  <table>
+    <thead><tr><th>输出文件</th><th>编号</th><th>编制</th><th>模板要点</th></tr></thead>
+    <tbody>
+      <tr><td>项目建议书</td><td><span class="code">R01</span></td><td>研发部</td><td>项目名称/方法学/项目性质（常规 or 非常规合同类）· 技术要求（功能、法规、顾客要求）· 立项理由（市场需求/产品现状/预计效益）· 类似技术信息 · 审核意见与总经理签字。<span class="role">非常规项目附「合同/订单评审表」及客户资料。</span></td></tr>
+      <tr><td>立项报告</td><td><span class="code">R02</span></td><td>研发部</td><td>市场、技术信息综合分析 → 立项评审 → 总经理批准。</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- DR1 -->
+<section class="stage" id="s1">
+  <div class="goal"><b>阶段目标：</b>项目策划完整、设计输入充分且适宜。评审重点：项目范围与团队职责清晰、URS/PRS 覆盖法规与用户需求、风险与验证策划到位。评审一致批准后方可进入设计输出阶段。</div>
+  <table>
+    <thead><tr><th>输出文件</th><th>编号</th><th>编制</th><th>模板要点</th></tr></thead>
+    <tbody>
+      <tr><td>项目管理计划</td><td><span class="code">R04</span></td><td>项目经理</td><td>项目范围与开发各阶段 · 项目团队与职责权限 · 资源与质量管理计划；实际进度不符时变更计划并经项目组评审。<span class="role">委外项目由受托方输出开发计划，项目经理核准。</span></td></tr>
+      <tr><td>用户需求规范（URS）</td><td><span class="code">R03</span></td><td>研发部（营销部组织收集）</td><td>目的/范围/术语 → 关联文件 → 法规标准需求 → <b>URS 要求确认表（URS001、URS002… 编号贯通）</b> → 修订历史 → 编制/审批/批准三级签署。</td></tr>
+      <tr><td>产品需求规范（PRS）</td><td><span class="code">R06</span></td><td>研发部</td><td>产品概述（组成/预期用途）→ 法规标准 → <b>12 类需求分表：物理 PRS01、功能性能 PRS02、可靠性 PRS03、电气安全 PRS04、EMC PRS05、环境 PRS06、生物 PRS07、化学 PRS08、包装标签 PRS09、说明书 PRS10、售后维护 PRS11、生产需求 PRS12（PRSxx-NNN 编号）</b>。</td></tr>
+      <tr><td>注册临床路径及法规分析报告</td><td><span class="code">R05</span></td><td>注册部</td><td>目标市场法规/标准识别（含欧盟 CS）· 产品分类 · 注册单元 · 注册路径 · 临床评价路径。</td></tr>
+      <tr><td>主验证计划</td><td><span class="code">R07</span></td><td>质量部</td><td>验证方法、工具及设备要求等初步策划。</td></tr>
+      <tr><td>风险管理计划</td><td><span class="pill r">PF-25 输出</span></td><td>风险管理负责人</td><td>风险活动范围、分析方法、<b>风险可接受准则</b>及风险控制活动计划（依据 GENEXT-PF-25）。</td></tr>
+      <tr><td>软件开发计划 / 软件需求规范（SRS）/ 软件架构设计说明</td><td><span class="pill s">适用时</span></td><td>研发部</td><td>含软件产品必备，按《软件设计开发管理规程》（GENEXT-RD-SMP-013）执行。</td></tr>
+      <tr><td>ID 设计 / UI·UX 设计 / 性能研究资料</td><td><span class="pill d">适用时</span></td><td>研发部</td><td>可安排在本阶段或设计输出阶段；性能研究资料按 DHF 管控。</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- DR2 -->
+<section class="stage" id="s2">
+  <div class="goal"><b>阶段目标：</b>把设计输入转化为完整的产品设计与样机验证。覆盖：详细设计（结构/电路/软件）、设计评价（样机验证）、风险分析（DFMEA）、包装标签、技术要求与说明书、关键件与采购标准。</div>
+  <table>
+    <thead><tr><th>输出文件</th><th>编号</th><th>编制</th><th>模板要点</th></tr></thead>
+    <tbody>
+      <tr><td>产品设计文档（结构设计图 / 原理图 / PCB图 / BOM）</td><td><span class="pill d">随产品</span></td><td>研发部</td><td>结构图经生产部评审、研发负责人批准；<b>BOM 至少含层级、物料名称、物料编码、单位、数量、规格/型号</b>。PCB/手板样经批准后外协加工，完成模块调试与物料认证。</td></tr>
+      <tr><td>软件详细设计说明 + 单元/集成/系统测试报告</td><td><span class="pill s">适用时</span></td><td>研发部</td><td>按软件生命周期流程；含《软件问题记录表》《软件发布说明》（适用时）。</td></tr>
+      <tr><td>DFMEA、危害分析报告、风险管理报告</td><td><span class="pill r">PF-25 输出</span></td><td>研发部 / 风险管理负责人</td><td>失效模式分析；委外项目受托方输出，纳入公司风险文档。</td></tr>
+      <tr><td>产品验证方案</td><td><span class="code">R08</span></td><td>质量部</td><td>测试设备（含校验有效期）/环境/样本要求 → <b>测试用例（TC001 顺延编号，含需求追溯、测试方法勾选、步骤与判决标准）</b>，按 PRS 第七项分类组织。</td></tr>
+      <tr><td>产品验证报告</td><td><span class="code">R09</span></td><td>质量部</td><td>设计定型验证结果，逐条对应 R08 用例。</td></tr>
+      <tr><td>质量标准 → 来料检验规范</td><td><span class="pill d">随产品</span></td><td>研发部 → 质量部</td><td>研发部输出物料采购标准；质量部按《检验管理规程》输出来料检验规范；新供方按《供应商管理规程》评审。</td></tr>
+      <tr><td>产品技术要求 / 使用说明书 / 产品技术手册</td><td><span class="pill d">随产品</span></td><td>研发部主导</td><td>内容与格式符合法规要求；委外项目受托方输出概要版，项目经理/质量/注册三经理核准后由研发部编制。</td></tr>
+      <tr><td>关键元器件清单</td><td><span class="code">R12</span> <span class="pill d">适用时</span></td><td>研发部</td><td>识别关键元器件并建档（关键件认定判定留给人）。</td></tr>
+      <tr><td>包装 / 标签设计文档</td><td><span class="pill d">随产品</span></td><td>研发部</td><td>内外包装、产品标签标识、合格证图纸。</td></tr>
+      <tr><td>人因评估计划及形成性可用性评估</td><td><span class="pill d">适用时</span></td><td>项目经理</td><td>形成性可用性评价在本阶段完成。</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- DR3 -->
+<section class="stage" id="s3">
+  <div class="goal"><b>阶段目标：</b>证实设计输出满足设计输入。覆盖整机设计验证（功能/性能/安全/环境/EMC/可靠性）、工艺设计与输出、检验规范、可用性总结性评价、PFMEA 与注册检验。</div>
+  <table>
+    <thead><tr><th>输出文件</th><th>编号</th><th>编制</th><th>模板要点</th></tr></thead>
+    <tbody>
+      <tr><td>产品设计验证方案</td><td><span class="code">R13</span></td><td>质量部</td><td>依据产品规格与需求文档输出测试计划、测试方案。</td></tr>
+      <tr><td>产品设计验证报告 及专项验证报告（可靠性 / 生物相容性 / 货架寿命 / EMC·安规 / 包装运输 / 网络安全）</td><td><span class="code">R14</span> <span class="pill d">专项按产品适用</span></td><td>质量部（第三方报告由项目经理确认接受）</td><td>覆盖功能、性能、安全、环境、EMC、可靠性等；无源产品可能不含 EMC，有源产品可能不含生物相容。</td></tr>
+      <tr><td>生产工具工装清单 / 检验设备清单</td><td><span class="pill d">随产品</span></td><td>生产部 / 质量部</td><td>识别生产、检验所需设备与工装；新设备按《验证确认控制程序》（PF-13）考察、采购、确认。</td></tr>
+      <tr><td>工艺流程图 / 生产作业指导书</td><td><span class="pill d">随产品</span></td><td>生产部</td><td>按《工艺规程编写管理规程》（GENEXT-PD-SMP-026）；识别关键工序与特殊过程。</td></tr>
+      <tr><td>来料 / 过程 / 成品检验规范、STM</td><td><span class="pill d">随产品</span></td><td>质量部</td><td>制造过程检验与测试要求文件化；必要时更新来料检验规范。</td></tr>
+      <tr><td>灭菌确认方案 / 灭菌确认报告</td><td><span class="pill d">适用时（无菌产品）</span></td><td>按《委外灭菌管理规程》（GENEXT-PD-SMP-027）</td><td>本阶段完成灭菌工艺研究，委外灭菌须评审方案与报告。</td></tr>
+      <tr><td>PFMEA、风险管理报告</td><td><span class="pill r">PF-25 输出</span></td><td>生产部 / 风险管理负责人</td><td>生产端失效模式分析。</td></tr>
+      <tr><td>可用性总结性评价</td><td><span class="pill d">适用时</span></td><td>项目经理</td><td>一般 DR3 前完成；须临床试验完成的总结性评价最晚 DR4 前完成。</td></tr>
+      <tr><td>软件发行总结报告 / 软件可追溯性分析报告</td><td><span class="pill s">适用时</span></td><td>研发部</td><td>软件发布前必备。</td></tr>
+      <tr><td>型式检验报告（型检）</td><td><span class="pill d">随产品</span></td><td>注册部对接法定检测机构</td><td>注册检验送检与报告。</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- DR4 -->
+<section class="stage" id="s4">
+  <div class="goal"><b>阶段目标：</b>证实产品满足规定应用要求或预期用途。方式二选一：临床评价（文献汇编/历史依据证明类似设计临床安全）或临床试验（按医疗器械临床试验质量管理规范执行）。</div>
+  <table>
+    <thead><tr><th>输出文件</th><th>编号</th><th>编制</th><th>模板要点</th></tr></thead>
+    <tbody>
+      <tr><td>设计开发确认报告</td><td><span class="code">R15</span></td><td>项目经理（注册部组织确认方案）</td><td>确认方案含方法、<b>接收准则</b>、适当时含样本量统计原理；临床试验须选有资质机构、编制方案、签协议、取得伦理批件 → 临床试验报告与总结报告；确认报告经相关部门会签、<b>管代批准</b>；确认须在向顾客放行前完成并保留结果与措施记录。</td></tr>
+      <tr><td style="color:var(--muted)">注</td><td colspan="3">用于临床评价或性能评价的医疗器械不视为放行给顾客使用。</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- DR5 -->
+<section class="stage" id="s5">
+  <div class="goal"><b>阶段目标：</b>设计向生产的转移并非单一阶段——自首次工艺输出开始、至 DR5 前完成。核心是试生产与工艺验证，解决可生产性（原材料可获得性、人员培训）并验证生产工艺。</div>
+  <table>
+    <thead><tr><th>输出文件</th><th>编号</th><th>编制</th><th>模板要点</th></tr></thead>
+    <tbody>
+      <tr><td>试产申请报告</td><td><span class="code">R10</span></td><td>项目经理递交</td><td>试产申请 → 生产部试生产并填写批生产记录。</td></tr>
+      <tr><td>工艺验证报告</td><td><span class="pill d">随产品</span></td><td>生产部</td><td>按工艺验证方案及实施情况填写。</td></tr>
+      <tr><td>试产总结报告</td><td><span class="code">R11</span></td><td>研发部起草</td><td>组织相关部门评审，研发负责人批准；质量部评价试产是否引入新风险、确定是否需新增风险控制措施。</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- 更改控制 -->
+<section class="stage" id="s6">
+  <div class="goal"><b>阶段目标：</b>设计更改贯穿设计、生产与上市后全生命周期。注册批文前由项目组组织评审，取证后由质量部负责。更改实施前必须：评审 → 验证 → 适当时确认 → 批准。</div>
+  <table>
+    <thead><tr><th>输出文件</th><th>编号</th><th>编制</th><th>模板要点</th></tr></thead>
+    <tbody>
+      <tr><td>设计开发更改申请单</td><td><span class="code">R17</span></td><td>各部门均可提出</td><td><b>影响分析四问：</b>对产品功能/性能/可用性/安全/法规要求及预期用途的重要程度？对在制与已交付部件产品的影响？对风险管理输入输出的影响？对产品实现过程的影响？评审报告经变更涉及部门会签、管代批准。程度较大时联动：再验证/再检测 → 临床确认 → 变更注册或备案 → 已产成品处置方案 → 工艺文件修改，并核对风险管理文件、检验规范、说明书更新。</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ══════════ 关键模板结构 ══════════ -->
+<h2>关键模板结构速查</h2>
+<p class="note">展开查看受控模板的章节骨架；起草时严格按骨架填充，编号规则（URSxxx / PRSxx-NNN / TCxxx）贯穿 URS → PRS → 测试用例 → 验证报告。</p>
+
+<details open>
+  <summary><span class="code">R06</span> 产品需求规范（PRS）· 需求编号主表</summary>
+  <div class="body">
+    <ul class="chapters">
+      <li><span class="no">1–4</span>目的 · 范围 · 术语/缩略语 · 关联文件</li>
+      <li><span class="no">5</span>产品概述（组成、产品名称、预期用途）</li>
+      <li><span class="no">6</span>法规及标准需求（注册部提供标准条目）</li>
+      <li><span class="no">7.1–7.12</span>物理 PRS01 · 功能性能 PRS02 · 可靠性 PRS03 · 电气安全 PRS04 · EMC PRS05 · 医用电器环境 PRS06 · 生物 PRS07 · 化学 PRS08 · 包装标签 PRS09 · 说明书 PRS10 · 售后维护 PRS11 · 生产需求 PRS12（每条含：序号/需求名称/需求描述/来源文件）</li>
+      <li><span class="no">8–11</span>修订历史 · 编制人 · 审批 · 批准（三级签署留空待签）</li>
+    </ul>
+  </div>
+</details>
+
+<details>
+  <summary><span class="code">R03</span> 用户需求规范（URS）</summary>
+  <div class="body">
+    <ul class="chapters">
+      <li><span class="no">1–4</span>目的 · 范围 · 术语/缩略语 · 关联文件</li>
+      <li><span class="no">5</span>法规及标准需求（注册部提供）</li>
+      <li><span class="no">6</span>URS 要求确认表：序号 + 要求（URS001、URS002… 顺延）</li>
+      <li><span class="no">7–11</span>附件 · 修订历史 · 编制人 · 审批 · 批准</li>
+    </ul>
+  </div>
+</details>
+
+<details>
+  <summary><span class="code">R08</span> 产品验证方案 · 测试用例骨架</summary>
+  <div class="body">
+    <ul class="chapters">
+      <li><span class="no">1–4</span>目的 · 范围 · 术语/缩略语 · 关联文件</li>
+      <li><span class="no">5</span>测试条件：5.1 测试设备（仪器/厂家/型号序列号/设备编号/校验有效期）· 5.2 测试环境</li>
+      <li><span class="no">6</span>样本要求</li>
+      <li><span class="no">7</span>测试用例（按 PRS 第 7 项分类）：用例编号 TCxxx 顺延 · <b>需求追溯</b>（对应 PRSxx-NNN）· 用例名称 · 测试目的 · 测试方法（□目视检查 □文档审核 □测量法 □数据分析法 □测试执行法 □其它）· 设备及编号 · 验证准备 · 步骤及判决标准（步骤/期望结果）</li>
+      <li><span class="no">8–10</span>修订历史 · 审批 · 批准</li>
+    </ul>
+  </div>
+</details>
+
+<details>
+  <summary><span class="code">R16</span> 设计开发评审报告（各 DR 门通用）</summary>
+  <div class="body">
+    <ul class="chapters">
+      <li><span class="no">头部</span>项目名称 · 设计开发阶段 · 评审人员（部门/职务或职称）</li>
+      <li><span class="no">正文</span>评审内容 → 存在问题及改进建议 → 评审结论 → 评审代表签字</li>
+      <li><span class="no">闭环</span>对纠正、改进措施的跟踪验证结果（可另加页）+ 验证人签字</li>
+      <li><span class="no">批准</span>批准签字 + 日期</li>
+    </ul>
+  </div>
+</details>
+
+<details>
+  <summary><span class="code">R01</span> 项目建议书</summary>
+  <div class="body">
+    <ul class="chapters">
+      <li><span class="no">头部</span>项目名称 · 方法学 · 申请人 · 提交日期 · 项目性质（□常规项目 □非常规项目/技术开发合同）</li>
+      <li><span class="no">技术要求</span>产品功能要求 · 法规要求（相关法律）· 顾客对产品的要求</li>
+      <li><span class="no">立项理由</span>市场需求 · 产品现状 · 预计效益 · 类似技术/设计相关信息</li>
+      <li><span class="no">审核</span>审核意见（□建议研发部组织调研 □暂缓项目调研）· 总经理签字</li>
+      <li><span class="no">备注</span>非常规产品/技术开发合同附「合同/订单评审表」及客户资料</li>
+    </ul>
+  </div>
+</details>
+
+<!-- ══════════ 行业情报（每周日自动更新） ══════════ -->
+<h2 id="intel">移植领域行业情报 <span style="font-size:12px;color:var(--muted);font-weight:400;">（每周日更新 · 点击标题查看原文）</span></h2>
+<p class="note">覆盖公司产品动态（注册获批 / 新产品 / 并购合作）与器官移植学术论文（机械灌注 / 保存液 / 器官修复）。往期情报见研发助手 industry-watch 情报库。无法核实的传闻标注「待核实」。</p>
+<div id="intel-updated" style="font-size:12px;color:var(--muted);margin-bottom:10px;"></div>
+<div class="intel-cols">
+  <div class="intel-block">
+    <h3>公司产品动态</h3>
+    <ul class="intel-list" id="intel-company"></ul>
+  </div>
+  <div class="intel-block">
+    <h3>学术论文进展</h3>
+    <ul class="intel-list" id="intel-papers"></ul>
+  </div>
+</div>
+
+<!-- INTEL-DATA-START -->
+<script type="application/json" id="intel-data">
+{
+  "updated": "2026-11-30",
+  "company": [
+    {"date":"2026-01-22","title":"Bridge to Life VitaSmart™ 低温氧合灌注（HOPE）系统获 FDA De Novo 批准","summary":"美国首个获批的供肝 HOPE 商业化设备，基于 15 家中心 219 例 DBD/DCD 供肝真实世界数据，不设固定灌注时长上限，已在美国主要移植中心实现首次商业使用。","urls":["http://www.gzjiayumed.com/ArticleShow.asp?ArtID=35672","https://www.vbdata.cn/intelDetail/913212"]},
+    {"date":"2026-11-03","title":"Bridge to Life 双监管里程碑 + Belzer MPS 标签扩展","summary":"加拿大卫生部颁发 VitaSmart HOPE 医疗器械许可证；FDA 授予供体肠道 HOPE「突破性设备」认定；Belzer UW/MPS 保存液获 FDA 多来源批准，标签扩展覆盖全部腹腔器官（领域首个）。","urls":["https://www.vbdata.cn/intelDetail/1136982"]},
+    {"date":"2026-09-28","title":"XVIVO Heart Assist Transport（心脏 HOPE）PMA 获 FDA 受理","summary":"基于 PRESERVE IDE（141 例/14 中心，DCD+扩展标准 DBD），严重 PGD 降低 76%；突破性设备认定支持优先审评，目标 2027 年末商业化，欧洲已获 CE 并启动分层推广。","urls":["https://finance.yahoo.com/healthcare/articles/xvivo-announces-fda-receipt-pma-092000164.html"]},
+    {"date":"2026-Q3","title":"XVIVO 肝脏灌注美国注册改走 510(k) 路径","summary":"借 VitaSmart De Novo 确立的 HOPE 510(k) 先例，目标 2027 上半年提交、2028 年初上市；Q3 营收增长 32%，肺 EVLP 耗材对 OPO 销售 +183%。","urls":["https://uk.investing.com/news/stock-market-news/xvivo-q3-2026-presentation-32-growth-heart-launch-advances-93CH-4925845"]},
+    {"date":"2026-09~11","title":"国内与欧洲动态：PERLA® 获 CE、HTK 国产化中试、健耕医药入围保存液招标","summary":"法国 ALS 新型器官保护液 PERLA® 获 CE 标记并启动约 500 例欧洲 RCT；江西赣州 HTK 心脏停搏液/器官保存液国产化项目进入中试放大与融资阶段；中科大附一院器官保存液招标公示中标候选含上海健耕医药。","urls":["https://www.pharnexcloud.com/zixun/shiye/lcyj_354836","https://www.chinahtz.com/park/activityDetail/6640","https://www.ahtba.org.cn/site/trade/affiche/detail/65bcda10-da59-11f1-b7f6-00163e1f3e9b"]}
+  ],
+  "papers": [
+    {"date":"2026-09","title":"HOPE vs SCS 肝移植 RCT Meta 分析（Clinical Transplantation）","summary":"8 项 RCT、984-1203 例：HOPE 显著降低早期移植物功能障碍 EAD（17.8% vs 33.5%，RR 0.54，95% CI 0.43-0.68），为 HOPE 优于静态冷保存提供最高级别循证。","urls":["https://www.ebiotrade.com/newsf/2026-9/20260912001227313.htm"]},
+    {"date":"2026-08","title":"代谢组学驱动 DCD 器官灌注液优化（猪模型，DOSS 10℃ 氧合灌注）","summary":"基于代谢组学筛选添加剂（L-肉碱、腺苷、GMP、尿苷、泛酸、NAC、PGE1），NMP 评估时间延至 36h，组织学损伤与再生信号显著改善；配方可复用至现有 HOPE 平台。","urls":["https://www.ebiotrade.com/newsf/2026-8/20260802081933170.htm"]},
+    {"date":"2026","title":"灌注液线粒体靶向添加剂路线：MitoQ 与纳米载体 Alda-1","summary":"MitoQ 直接加入 HMP 缓冲液减轻大鼠 DCD 肾 IRI（降低 KIM-1/ROS/caspase）；两性壳聚糖纳米粒（N-烷基-O-HTCC）实现抗菌+抗氧化并递送亲脂药 Alda-1 激活 ALDH2。","urls":["https://www.peerkeke.com/article/28437747","https://www.peerkeke.com/article/25275319"]},
+    {"date":"2026","title":"中国专利：含牛磺酸的常温机械灌注液用于老年供肝离体修复","summary":"针对内质网应激与线粒体自噬实现「衰老逆转」（p16/p21/SA-β-gal 等标志物下降），NMP 从被动保存升级为主动体外修复。","urls":["https://www.xjishu.com/zhuanli/01/202610676884.html"]},
+    {"date":"2026-07","title":"ARANMP-LT 多中心非劣效 RCT 启动（意大利 14 中心、170 例）","summary":"NMP 后避免再冷却（室温 5% 白蛋白冲洗）vs 传统冷保存液再冷却，主要终点 EAD（Olthoff 标准），针对温度骤变致缺血再灌注损伤的未满足问题。","urls":["https://ichgcp.net/zh/clinical-trials-registry/NCT07692490"]}
+  ]
+}
+</script>
+<!-- INTEL-DATA-END -->
+
+<style>
+  .intel-cols{display:flex;gap:16px;flex-wrap:wrap;}
+  .intel-block{flex:1;min-width:320px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;}
+  .intel-list{list-style:none;}
+  .intel-list li{padding:10px 0;border-bottom:1px dashed var(--line);font-size:13px;}
+  .intel-list li:last-child{border-bottom:none;}
+  .intel-date{display:inline-block;font-size:11px;color:var(--tag-ink);background:var(--tag);border-radius:4px;padding:1px 6px;margin-right:6px;font-family:Consolas,monospace;}
+  .intel-list a{color:var(--brand);text-decoration:none;font-weight:600;}
+  .intel-list a:hover{text-decoration:underline;}
+  .intel-src{font-size:11px;color:var(--muted);margin-top:3px;word-break:break-all;}
+  .intel-src a{font-weight:400;color:var(--muted);}
+</style>
+<script>
+(function(){
+  var data;
+  try{ data = JSON.parse(document.getElementById('intel-data').textContent); }catch(e){ return; }
+  document.getElementById('intel-updated').textContent = '最后更新：' + data.updated + '（每周日自动扫描更新）';
+  function render(listId, items){
+    var ul = document.getElementById(listId);
+    ul.innerHTML = items.map(function(it){
+      var src = (it.urls && it.urls.length) ? '<div class="intel-src">来源：<a href="'+it.urls[0]+'" target="_blank" rel="noopener">'+it.urls[0].replace(/^https?:\/\//,'').slice(0,40)+'…</a>'+(it.urls.length>1?' 等'+it.urls.length+'个链接':'')+'</div>' : '';
+      var title = (it.urls && it.urls.length) ? '<a href="'+it.urls[0]+'" target="_blank" rel="noopener">'+it.title+'</a>' : it.title;
+      return '<li><span class="intel-date">'+it.date+'</span>'+title+'<br>'+it.summary+src+'</li>';
+    }).join('');
+  }
+  render('intel-company', data.company || []);
+  render('intel-papers', data.papers || []);
+})();
+</script>
+
+<!-- ══════════ 红线 ══════════ -->
+<h2>AI 辅助使用红线（不可让步）</h2>
+<div class="redlines">
+  <ol>
+    <li><b>草稿不进 DHF：</b>AI 输出默认是草稿，进入设计历史文档的前提是有签字的评审或批准记录；未标注来源的推断不得保留到评审稿。</li>
+    <li><b>数据不出内网：</b>患者信息、未公开技术文档、供应商报价不提供给外部公开模型。</li>
+    <li><b>判定不外包：</b>接受准则、风险可接受性、注册路径选择、合格判定、关键件认定、变更注册判定等由授权人员判断并留痕；签名/日期一律留空待签。</li>
+    <li><b>过程可追溯：</b>提示词、输入文件版本、AI 初稿与人工修改差异一并归档备查。</li>
+  </ol>
+</div>
+
+<footer>
+  依据 GENEXT-PF-08《设计和开发控制程序》V02 及 R01–R17 受控模板整理 · AI 辅助生成，使用前请与受控最新版程序文件核对
+</footer>
+
+</div>
+
+<script>
+  document.querySelectorAll('.tab-btn').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      document.querySelectorAll('.tab-btn').forEach(function(b){b.classList.remove('active');});
+      document.querySelectorAll('.stage').forEach(function(s){s.classList.remove('active');});
+      btn.classList.add('active');
+      document.getElementById(btn.dataset.stage).classList.add('active');
+    });
+  });
+</script>
+</body>
+</html>
